@@ -6,6 +6,7 @@
 //
 
 import SwiftUI
+import SwiftData
 
 struct ArtworkDetailView: View {
     let artwork: Artwork
@@ -77,8 +78,9 @@ private struct DetailPage: View {
         GeometryReader { screen in
             ScrollView {
                 VStack(spacing: 0) {
-                    if UIImage(named: artwork.imageName) != nil {
-                        Image(artwork.imageName)
+                    // Full-size original from the phone (ImageStore), not the thumbnail.
+                    if let fullImage = ImageStore.loadImage(artwork.imageFilename) {
+                        Image(uiImage: fullImage)
                             .resizable()
                             .scaledToFit()
                             .frame(width: screen.size.width)
@@ -127,7 +129,7 @@ private struct DetailPage: View {
                             .foregroundColor(Color(.systemGray))
                             .padding(.top, 2)
 
-                        if let collection = artwork.collection {
+                        if let collection = artwork.collectionText {
                             Text(collection)
                                 .font(.system(size: 11, weight: .regular))
                                 .tracking(1)
@@ -170,11 +172,23 @@ private struct DetailPage: View {
     }
 
     func shareArtwork() {
-        guard let image = UIImage(named: artwork.imageName)
-            else { return }
+        // Share the original file (full quality, original color profile)
+        // instead of a re-encoded copy.
+        let original = ImageStore.fileURL(artwork.imageFilename, in: .artwork)
+        guard FileManager.default.fileExists(atPath: original.path) else { return }
+
+        // Copy it to a temporary file named after the painting, so the
+        // receiver sees "Brook'a'lyn.jpeg" instead of a random ID.
+        let safeTitle = artwork.title.replacingOccurrences(of: "/", with: "-")
+        let shareURL = FileManager.default.temporaryDirectory
+            .appending(path: "\(safeTitle).\(original.pathExtension)")
+        try? FileManager.default.removeItem(at: shareURL)
+        let itemToShare: Any = (try? FileManager.default.copyItem(at: original, to: shareURL)) != nil
+            ? shareURL : original
+
         let text = "\(artwork.title) by C.L. Bradley"
         let activityVC = UIActivityViewController(
-            activityItems: [image, text],
+            activityItems: [itemToShare, text],
             applicationActivities: nil
         )
         if let windowScene = UIApplication.shared
@@ -187,11 +201,17 @@ private struct DetailPage: View {
 }
 
 #Preview {
-    ArtworkDetailView(
-        artwork: ArtworkStore().all[0],
-        allArtworks: ArtworkStore().all,
-        onDismiss: {}
+    // A throwaway in-memory database with one sample painting (no image file).
+    let container = try! ModelContainer(
+        for: Artwork.self, ArtworkSection.self,
+        configurations: ModelConfiguration(isStoredInMemoryOnly: true)
     )
+    let sample = Artwork(title: "Preview", year: 2026, medium: "Oil on board",
+                         widthInches: 40, heightInches: 53)
+    container.mainContext.insert(sample)
+
+    return ArtworkDetailView(artwork: sample, allArtworks: [sample], onDismiss: {})
+        .modelContainer(container)
 }
 
 // MARK: - Conditional modifier helper

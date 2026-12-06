@@ -6,9 +6,18 @@
 //
 
 import SwiftUI
+import SwiftData
 
 struct GalleryView: View {
-    @EnvironmentObject var store: ArtworkStore
+    /// Every painting from the on-device database, in gallery order.
+    /// @Query re-draws this view automatically when the data changes.
+    @Query(sort: \Artwork.sortOrder) private var artworks: [Artwork]
+
+    /// Paintings marked "featured" appear in the Newest Works row.
+    private var newest: [Artwork] {
+        artworks.filter(\.isFeatured)
+    }
+
     @State private var selectedArtwork: Artwork? = nil
 
     private let columns = [
@@ -21,7 +30,7 @@ struct GalleryView: View {
             NavigationStack {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 0) {
-                        if !store.newest.isEmpty {
+                        if !newest.isEmpty {
                             SectionLabel("Newest Works")
                                 .padding(.horizontal, 16)
                                 .padding(.top, 24)
@@ -29,7 +38,7 @@ struct GalleryView: View {
 
                             ScrollView(.horizontal, showsIndicators: false) {
                                 HStack(spacing: 12) {
-                                    ForEach(store.newest) { artwork in
+                                    ForEach(newest) { artwork in
                                         NewestCard(artwork: artwork)
                                             .onTapGesture { selectedArtwork = artwork }
                                     }
@@ -44,7 +53,7 @@ struct GalleryView: View {
                             .padding(.bottom, 14)
 
                         LazyVGrid(columns: columns, spacing: 12) {
-                            ForEach(store.all) { artwork in
+                            ForEach(artworks) { artwork in
                                 GridTile(artwork: artwork)
                                     .onTapGesture { selectedArtwork = artwork }
                             }
@@ -69,7 +78,7 @@ struct GalleryView: View {
             if let artwork = selectedArtwork {
                 ArtworkDetailView(
                     artwork: artwork,
-                    allArtworks: store.all,
+                    allArtworks: artworks,
                     onDismiss: {
                         withAnimation(.easeInOut(duration: 0.35)) {
                             selectedArtwork = nil
@@ -105,7 +114,7 @@ private struct NewestCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            ArtworkImage(name: artwork.imageName)
+            ArtworkImageView(filename: artwork.thumbnailFilename)
                 .scaledToFill()
                 .frame(width: 260, height: 320)
                 .clipped()
@@ -136,7 +145,7 @@ private struct GridTile: View {
         Color.clear
             .aspectRatio(4/5, contentMode: .fill)
             .overlay(
-                ArtworkImage(name: artwork.imageName)
+                ArtworkImageView(filename: artwork.thumbnailFilename)
                     .scaledToFill()
             )
             .clipped()
@@ -144,28 +153,7 @@ private struct GridTile: View {
     }
 }
 
-// MARK: - Artwork Image helper
-
-struct ArtworkImage: View {
-    let name: String
-
-    var body: some View {
-        if UIImage(named: name) != nil {
-            Image(name)
-                .resizable()
-        } else {
-            Rectangle()
-                .fill(Color(.systemGray6))
-                .overlay(
-                    Image(systemName: "photo")
-                        .foregroundColor(Color(.systemGray4))
-                        .font(.title2)
-                )
-        }
-    }
-}
-
 #Preview {
     GalleryView()
-        .environmentObject(ArtworkStore())
+        .modelContainer(for: [Artwork.self, ArtworkSection.self], inMemory: true)
 }

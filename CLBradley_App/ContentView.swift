@@ -6,9 +6,9 @@
 //
 
 import SwiftUI
+import SwiftData
 
 struct ContentView: View {
-    @StateObject private var store = ArtworkStore()
     @State private var isDark: Bool = false
 
     var body: some View {
@@ -30,7 +30,6 @@ struct ContentView: View {
                     }
             }
             .tint(.primary)
-            .environmentObject(store)
             .preferredColorScheme(isDark ? .dark : .light)
 
             Button {
@@ -51,4 +50,5 @@ struct ContentView: View {
 
 #Preview {
     ContentView()
+        .modelContainer(for: [Artwork.self, ArtworkSection.self], inMemory: true)
 }
